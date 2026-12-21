@@ -132,7 +132,7 @@ const PARQUES={
   tf:{nome:'Transformers Energon Mission',sub:'Parque + loja temática',c1:'#8b4dff',c2:'#e8283f'}
 };
 const ORDEM=['sn','tf'];
-const FAM={ing:'INGRESSOS',fot:'FOTOS E PRODUTOS FOTOGRÁFICOS',atr:'EXPERIÊNCIAS E ENTRETENIMENTO'};
+const FAM={ing:'INGRESSO',fot:'FOTO',atr:'EXPERI'}; // prefixo do nome da família no PWI
 const NOMES={'INGRESSOS':'Ingressos','EXPERIÊNCIAS E ENTRETENIMENTO':'Atrações','FOTOS E PRODUTOS FOTOGRÁFICOS':'Fotos','OUTROS':'Outros'};
 const MESES=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 
@@ -164,11 +164,21 @@ let timer;function agendar(ms){clearTimeout(timer);timer=setTimeout(atualizar,ms
 
 /* ============ DADOS ============ */
 let REQ=0;
+const nz=x=>String(x==null?'':x).normalize('NFC').trim().toUpperCase();
+function limpar(p){
+  const obj=o=>Object.fromEntries(Object.entries(o||{}).reduce((m,[k,v])=>{const c=nz(k);m.push([c,v]);return m},[])
+    .reduce((acc,[k,v])=>{const i=acc.findIndex(e=>e[0]===k);i<0?acc.push([k,v]):acc[i][1]+=v;return acc},[]));
+  p.fam=obj(p.fam);p.famAnt=obj(p.famAnt);
+  p.mix=(p.mix||[]).map(x=>({...x,n:nz(x.n)}));
+  p.top=(p.top||[]).map(x=>({...x,n:String(x.n||'').trim(),f:nz(x.f),t:nz(x.t)}));
+  return p;
+}
 async function buscar(){
   const p=new URLSearchParams({anos:[...SEL.ano].join(','),meses:[...SEL.mes].join(','),dias:[...SEL.dia].join(',')});
   const r=await fetch(`${API_URL}/bi/resumo?${p}`,{cache:'no-store'});
   const j=await r.json().catch(()=>({erro:'Resposta inválida da API'}));
   if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
+  ['sn','tf'].forEach(k=>j[k]&&limpar(j[k]));
   return j;
 }
 
@@ -217,7 +227,7 @@ function grafico(id,cfg){if(CH[id])CH[id].destroy();CH[id]=new Chart(document.ge
 const $=id=>document.getElementById(id);
 
 function render(k,d,gran){
-  const P=PARQUES[k],f=(o,n)=>(o||{})[FAM[n]]||0;
+  const P=PARQUES[k],f=(o,n)=>Object.entries(o||{}).reduce((a,[c,v])=>c.startsWith(FAM[n])?a+(+v||0):a,0);
   const tmi=div(f(d.fam,'ing'),d.vis),tmiA=div(f(d.famAnt,'ing'),d.visAnt);
   const tmt=div(d.fat,d.vis),tmtA=div(d.fatAnt,d.visAnt);
   const tmf=div(f(d.fam,'fot'),d.vis),tmfA=div(f(d.famAnt,'fot'),d.visAnt);
