@@ -60,7 +60,14 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;b
 .kpi .v{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
 .kpi .d{font-size:12px;margin-top:3px;color:var(--mut)}
 .kpi .d .up{color:var(--up)}.kpi .d .down{color:var(--down)}
-.kpi.hero{grid-column:span 2}.kpi.hero .v{font-size:30px}
+.kpi.hero .v{font-size:28px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center}
+.chips .rot{color:var(--mut);font-size:11.5px;width:62px}
+.chip{background:#11141b;border:1px solid var(--line);color:var(--tx2);border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
+.chip.on{background:#e8eaf0;border-color:#e8eaf0;color:#111;font-weight:600}
+.tabwrap{max-height:380px;overflow:auto;margin-top:4px}
+.tabwrap th{position:sticky;top:0;background:var(--card);z-index:1}
+tr.tot td{font-weight:700;border-top:1px solid #3a4050;position:sticky;bottom:0;background:var(--card)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .card h3{margin:0 0 10px;font-size:13px;color:var(--tx2);font-weight:600;display:flex;justify-content:space-between}
 .card h3 span{color:var(--mut);font-weight:500}
@@ -114,7 +121,7 @@ tr:last-child td{border-bottom:none}
 
 <main class="split only-sn" id="split"></main>
 <p class="nota">Faturamento = vendas registradas no PWI (bilheteria, atrações e fotos). Ingressos vendidos pelo site (Ticketmaster) e por parceiros entram no PWI com valor R$ 0: contam como visitantes, mas a receita deles não aparece aqui.
-Ticket médio de ingresso = receita de ingressos ÷ pagantes · fotos e atrações = receita da categoria ÷ total de visitantes.</p>
+Ticket médio total = faturamento ÷ visitantes · ticket médio de ingressos, fotos e atrações = faturamento da categoria ÷ visitantes.</p>
 
 <script>
 /* ============ CONFIG ============ */
@@ -188,6 +195,7 @@ function bloco(k){
     <div class="ph"><div class="stripe"></div><div><h2>${P.nome}</h2><p>${P.sub}</p></div></div>
     <div class="kpis">
       ${kpi(k,'fat','Faturamento líquido','hero')}
+      ${kpi(k,'tmt','Ticket médio total','hero')}
       <div class="kpi"><div class="l">Visitantes</div><div class="v" id="${k}-vis">–</div><div class="d" id="${k}-visd"></div><div class="d" id="${k}-visx"></div></div>
       ${kpi(k,'ped','Pedidos')}
       ${kpi(k,'tmi','Ticket médio ingresso','tm')}
@@ -200,7 +208,9 @@ function bloco(k){
       <div class="card"><h3>Visitantes por hora</h3><div class="ch sm"><canvas id="${k}-ch"></canvas></div></div>
       <div class="card"><h3>Mix de receita</h3><div class="ch sm"><canvas id="${k}-cm"></canvas></div></div>
     </div>
-    <div class="card"><h3>Top produtos <span>por faturamento</span></h3><table id="${k}-top"></table></div>
+    <div class="card"><h3>Produtos <span id="${k}-topinfo">por faturamento</span></h3>
+      <div class="chips" id="${k}-fcat"></div><div class="chips" id="${k}-ftipo"></div>
+      <div class="tabwrap"><table id="${k}-top"></table></div></div>
   </section>`;
 }
 function grafico(id,cfg){if(CH[id])CH[id].destroy();CH[id]=new Chart(document.getElementById(id),cfg)}
@@ -208,10 +218,12 @@ const $=id=>document.getElementById(id);
 
 function render(k,d,gran){
   const P=PARQUES[k],f=(o,n)=>(o||{})[FAM[n]]||0;
-  const tmi=div(f(d.fam,'ing'),d.visPag),tmiA=div(f(d.famAnt,'ing'),d.visPagAnt);
+  const tmi=div(f(d.fam,'ing'),d.vis),tmiA=div(f(d.famAnt,'ing'),d.visAnt);
+  const tmt=div(d.fat,d.vis),tmtA=div(d.fatAnt,d.visAnt);
   const tmf=div(f(d.fam,'fot'),d.vis),tmfA=div(f(d.famAnt,'fot'),d.visAnt);
   const tma=div(f(d.fam,'atr'),d.vis),tmaA=div(f(d.famAnt,'atr'),d.visAnt);
   $(k+'-fat').textContent=brl(d.fat);$(k+'-fatd').innerHTML=delta(d.fat,d.fatAnt);
+  $(k+'-tmt').textContent=brl2(tmt);$(k+'-tmtd').innerHTML=delta(tmt,tmtA);
   $(k+'-vis').textContent=int(d.vis);$(k+'-visd').innerHTML=delta(d.vis,d.visAnt);
   $(k+'-visx').textContent=`${int(d.visPag)} pagantes · ${int(d.vis-d.visPag)} site, parceiros e cortesias`;
   $(k+'-ped').textContent=int(d.pedidos);$(k+'-pedd').innerHTML=delta(d.pedidos,d.pedAnt);
@@ -236,11 +248,37 @@ function render(k,d,gran){
     options:{indexAxis:'y',maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{...tip,callbacks:{label:c=>`${brl(c.raw)} · ${(div(c.raw,tot)*100).toFixed(1).replace('.',',')}%`}}},
       scales:{x:{grid,ticks:{callback:v=>kfmt(v),maxTicksLimit:4},beginAtZero:true},y:{grid:noGrid}}}});
 
-  const mx=d.top.length?Math.max(d.top[0].v,1):1;
-  $(k+'-top').innerHTML=!d.top.length?'<tr><td class="muted">Sem vendas no período.</td></tr>':
-    '<tr><th>Produto</th><th class="n">Qtd</th><th class="n">Faturamento</th></tr>'+
-    d.top.map(x=>`<tr><td>${x.n}<div class="bar" style="width:${Math.max(x.v/mx*100,2)}%"></div></td><td class="n">${int(x.q)}</td><td class="n">${brl(x.v)}</td></tr>`).join('');
+  LAST[k]=d;tabela(k);
 }
+
+/* ============ TABELA DE PRODUTOS (filtro por categoria e tipo) ============ */
+const CAT={'INGRESSOS':'Ingressos','FOTOS E PRODUTOS FOTOGRÁFICOS':'Fotos','EXPERIÊNCIAS E ENTRETENIMENTO':'Atrações'};
+const TIPO={'BILHETERIA COMUM':'Inteira','BILHETERIA MEIA ENTRADA':'Meia-entrada','BILHETERIA PROMOCIONAL':'Combos',
+  'BRINDES E CORTESIAS':'Site, parceiros e cortesias','SIMULADORES':'Simuladores','ATRAÇÕES':'Atrações',
+  'FOTO DIGITAL':'Foto digital','FOTO IMPRESSA':'Foto impressa','BRINDE E CORTESIA FOTOS':'Foto cortesia'};
+const nomeT=t=>TIPO[t]||t.charAt(0)+t.slice(1).toLowerCase();
+const LAST={},FT={sn:{cat:new Set(),tipo:new Set()},tf:{cat:new Set(),tipo:new Set()}};
+function tabela(k){
+  const d=LAST[k];if(!d)return;const F=FT[k];
+  const cats=Object.keys(CAT).filter(c=>d.top.some(x=>x.f===c));
+  const base=d.top.filter(x=>!F.cat.size||F.cat.has(x.f));
+  const tipos=[...new Set(base.map(x=>x.t))].sort((a,b)=>nomeT(a).localeCompare(nomeT(b)));
+  [...F.tipo].forEach(t=>{if(!tipos.includes(t))F.tipo.delete(t)});
+  const chip=(grp,v,txt,on)=>`<button class="chip ${on?'on':''}" data-k="${k}" data-g="${grp}" data-v="${v}">${txt}</button>`;
+  $(k+'-fcat').innerHTML='<span class="rot">Categoria</span>'+cats.map(c=>chip('cat',c,CAT[c],F.cat.has(c))).join('');
+  $(k+'-ftipo').innerHTML='<span class="rot">Tipo</span>'+tipos.map(t=>chip('tipo',t,nomeT(t),F.tipo.has(t))).join('');
+  const rows=base.filter(x=>!F.tipo.size||F.tipo.has(x.t)).sort((a,b)=>b.v-a.v||b.q-a.q);
+  const tq=rows.reduce((a,x)=>a+x.q,0),tv=rows.reduce((a,x)=>a+x.v,0),mx=Math.max(1,...rows.map(x=>x.v));
+  $(k+'-topinfo').textContent=`${rows.length} produto${rows.length===1?'':'s'}`;
+  $(k+'-top').innerHTML=!rows.length?'<tr><td class="muted">Sem vendas no período.</td></tr>':
+    '<thead><tr><th>Produto</th><th class="n">Qtd</th><th class="n">Faturamento</th><th class="n">%</th></tr></thead><tbody>'+
+    rows.map(x=>`<tr><td>${x.n}<div class="bar" style="width:${Math.max(x.v/mx*100,2)}%"></div></td><td class="n">${int(x.q)}</td><td class="n">${brl(x.v)}</td><td class="n">${(div(x.v,tv)*100).toFixed(1).replace('.',',')}%</td></tr>`).join('')+
+    `<tr class="tot"><td>Total</td><td class="n">${int(tq)}</td><td class="n">${brl(tv)}</td><td class="n">100%</td></tr></tbody>`;
+}
+document.addEventListener('click',e=>{
+  const c=e.target.closest('.chip');if(!c)return;
+  const S=FT[c.dataset.k][c.dataset.g];S.has(c.dataset.v)?S.delete(c.dataset.v):S.add(c.dataset.v);tabela(c.dataset.k);
+});
 
 async function atualizar(){
   const meu=++REQ,av=$('aviso');
