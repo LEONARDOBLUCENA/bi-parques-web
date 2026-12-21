@@ -34,6 +34,7 @@ table{border-collapse:collapse;font-size:12px;white-space:nowrap}th,td{border:1p
   <input id="key" type="password" placeholder="Chave admin">
   <button onclick="conectar()">Conectar</button>
   <button class="sec" onclick="exportarMapa()">Exportar mapa</button>
+  <button class="sec" onclick="exportarAmostras()">Exportar amostras</button>
   <div id="status">Desconectado</div>
 </header>
 <main id="main">
@@ -123,6 +124,27 @@ async function exportarMapa(){
     }catch(e){out.push(`## ${nome} — erro: ${e.message}`)}
   }
   baixar('mapa_pwi.txt',out.join('\n\n'),'text/plain');st('Mapa exportado','ok');
+}
+// Amostras: views pequenas (≤100 linhas) inteiras; grandes, as 15 linhas mais recentes
+async function exportarAmostras(){
+  if(!OBJS.length){st('Conecte primeiro','er');return}
+  const lista=OBJS.filter(o=>o.schema!=='sys');const out=[];let i=0;
+  for(const o of lista){
+    const nome=o.schema+'.'+o.nome;st(`Amostrando ${++i}/${lista.length}…`);
+    try{
+      const [c,n]=await Promise.all([api('/api/colunas?obj='+encodeURIComponent(nome)),api('/api/contagem?obj='+encodeURIComponent(nome))]);
+      if(!n.linhas){out.push(`## ${nome} — vazia`);continue}
+      const p=new URLSearchParams({obj:nome,top:n.linhas<=100?100:15});
+      const dt=c.colunas.find(x=>/date|time/i.test(x.tipo));
+      if(n.linhas>100&&dt)p.set('campoData',dt.nome);
+      const r=await api('/api/dados?'+p);
+      const ks=Object.keys(r.dados[0]||{});
+      const v=x=>x==null?'':String(x).replace(/[\t\r\n]+/g,' ').trim().slice(0,60);
+      out.push(`## ${nome} (${n.linhas} linhas${n.linhas>100?`, 15 mais recentes por ${dt?dt.nome:'?'}`:', completa'})\n`+
+        [ks.join('\t'),...r.dados.map(l=>ks.map(k=>v(l[k])).join('\t'))].join('\n'));
+    }catch(e){out.push(`## ${nome} — erro: ${e.message}`)}
+  }
+  baixar('amostras_pwi.txt',out.join('\n\n'),'text/plain');st('Amostras exportadas','ok');
 }
 function voltar(){$('main').classList.remove('det')}
 if($('api').value&&$('key').value)conectar();
