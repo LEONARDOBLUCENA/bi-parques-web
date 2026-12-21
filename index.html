@@ -80,6 +80,21 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 tr:last-child td{border-bottom:none}
 .bar{height:5px;border-radius:3px;margin-top:4px}
 .tf .bar{background:var(--tf1)}.sn .bar{background:var(--sn1)}
+.tabs{display:flex;gap:2px;background:#11141b;border:1px solid var(--line);border-radius:9px;padding:3px}
+.tabs button{background:none;border:none;color:var(--tx2);padding:5px 11px;border-radius:6px;font-weight:600;font-size:13px;cursor:pointer}
+.tabs button.on{background:#262b37;color:var(--tx)}
+.tog{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--tx2);cursor:pointer;user-select:none;background:#11141b;border:1px solid var(--line);border-radius:9px;padding:6px 10px}
+.tog input{accent-color:#e8eaf0;width:15px;height:15px}
+.tog:has(input:checked){color:var(--tx);border-color:#56607a}
+.badge{font-size:10.5px;background:#2d3547;color:#cfd5e3;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+#viewRep{display:none;max-width:760px;margin:0 auto;padding:20px 16px}
+#viewRep h2{margin:0 0 4px;font-size:18px}#viewRep p{color:var(--tx2);font-size:13px;line-height:1.5}
+#viewRep input[type=number],#viewRep input[type=password]{background:#11141b;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:7px 9px;font-size:13px;width:130px;text-align:right}
+#viewRep input[type=password]{text-align:left;width:220px}
+.btn{background:#e8eaf0;color:#111;border:none;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}
+.btn.sec{background:#262b37;color:var(--tx)}
+#repMsg{font-size:13px;margin-left:10px}
+.ok{color:var(--up)}.er{color:var(--down)}
 .nota{color:var(--mut);font-size:11.5px;padding:4px 16px 18px;margin:0}
 .muted{color:var(--mut)}
 @media(max-width:900px){
@@ -98,6 +113,7 @@ tr:last-child td{border-bottom:none}
 <div class="aviso" id="aviso"></div>
 <div class="top">
   <h1>BI Parques <small>Gramado</small></h1>
+  <div class="tabs" id="tabs"><button data-t="painel" class="on">Painel</button><button data-t="rep">Repasses</button></div>
   <div class="filtros">
     <div class="dd" id="ddAno"><button>Ano <span id="lAno"></span></button>
       <div class="painel"><div class="acoes"><button data-a="todos">Todos</button><button data-a="limpar">Limpar</button></div><div class="ops" id="oAno"></div></div></div>
@@ -108,6 +124,7 @@ tr:last-child td{border-bottom:none}
     <button class="atalho" data-atalho="hoje">Hoje</button>
     <button class="atalho" data-atalho="ontem">Ontem</button>
     <button class="atalho" data-atalho="mes">Mês atual</button>
+    <label class="tog" title="Valoriza os ingressos de site e parceiros pelo valor de repasse cadastrado na aba Repasses"><input type="checkbox" id="chkRep"> Considerar repasses</label>
   </div>
   <div class="cons">
     <div>Faturamento total<b id="cFat">–</b></div>
@@ -120,7 +137,19 @@ tr:last-child td{border-bottom:none}
 </div>
 
 <main class="split only-sn" id="split"></main>
-<p class="nota">Faturamento = vendas registradas no PWI (bilheteria, atrações e fotos). Ingressos vendidos pelo site (Ticketmaster) e por parceiros entram no PWI com valor R$ 0: contam como visitantes, mas a receita deles não aparece aqui.
+<section id="viewRep">
+  <h2>Valores de repasse</h2>
+  <p>Ingressos vendidos por site e parceiros entram no PWI com valor zero ou simbólico. Cadastre aqui quanto o parque recebe por ingresso.
+  Com <b>Considerar repasses</b> ligado, o BI usa <b>quantidade × valor do repasse</b> no lugar do valor do PWI. Produtos em branco ficam com o valor original.</p>
+  <div class="card"><table id="repTab"><tr><td class="muted">Carregando…</td></tr></table></div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px">
+    <input type="password" id="repKey" placeholder="Chave admin para salvar">
+    <button class="btn" id="repSalvar">Salvar</button>
+    <span id="repMsg"></span>
+  </div>
+  <p id="repInfo" class="muted" style="font-size:12px"></p>
+</section>
+<p class="nota">Faturamento = vendas registradas no PWI (bilheteria, atrações e fotos). Ingressos vendidos pelo site (Ticketmaster) e por parceiros entram no PWI com valor zero ou simbólico; com "Considerar repasses" ligado, são valorizados pela tabela da aba Repasses.
 Ticket médio total = faturamento ÷ visitantes · ticket médio de ingressos, fotos e atrações = faturamento da categoria ÷ visitantes.</p>
 
 <script>
@@ -175,6 +204,7 @@ function limpar(p){
 }
 async function buscar(){
   const p=new URLSearchParams({anos:[...SEL.ano].join(','),meses:[...SEL.mes].join(','),dias:[...SEL.dia].join(',')});
+  if($('chkRep').checked)p.set('repasses','1');
   const r=await fetch(`${API_URL}/bi/resumo?${p}`,{cache:'no-store'});
   const j=await r.json().catch(()=>({erro:'Resposta inválida da API'}));
   if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
@@ -188,7 +218,7 @@ const brl2=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const int=v=>Math.round(v).toLocaleString('pt-BR');
 const kfmt=v=>v>=1000?(v/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':int(v);
 const div=(a,b)=>b?a/b:0;
-let COMP='vs período anterior';
+let COMP='vs período anterior',REP_ON=false;
 function delta(a,b){if(!b)return'<span class="muted">sem base de comparação</span>';const p=(a/b-1)*100,c=p>=0?'up':'down';
   return `<span class="${c}">${p>=0?'▲':'▼'} ${Math.abs(p).toFixed(1).replace('.',',')}%</span> ${COMP}`}
 
@@ -232,6 +262,7 @@ function render(k,d,gran){
   const tmt=div(d.fat,d.vis),tmtA=div(d.fatAnt,d.visAnt);
   const tmf=div(f(d.fam,'fot'),d.vis),tmfA=div(f(d.famAnt,'fot'),d.visAnt);
   const tma=div(f(d.fam,'atr'),d.vis),tmaA=div(f(d.famAnt,'atr'),d.visAnt);
+  document.querySelector(`.${k} #${k}-fat`).previousElementSibling.innerHTML='Faturamento líquido'+(REP_ON?'<span class="badge">com repasses</span>':'');
   $(k+'-fat').textContent=brl(d.fat);$(k+'-fatd').innerHTML=delta(d.fat,d.fatAnt);
   $(k+'-tmt').textContent=brl2(tmt);$(k+'-tmtd').innerHTML=delta(tmt,tmtA);
   $(k+'-vis').textContent=int(d.vis);$(k+'-visd').innerHTML=delta(d.vis,d.visAnt);
@@ -295,7 +326,7 @@ async function atualizar(){
   $('split').classList.add('carregando');
   try{
     const j=await buscar();if(meu!==REQ)return;
-    COMP=j.comp||'vs período anterior';
+    COMP=j.comp||'vs período anterior';REP_ON=!!j.repasses;
     ORDEM.forEach(k=>render(k,j[k],j.granularidade));
     $('cFat').textContent=brl(j.sn.fat+j.tf.fat);
     $('cVis').textContent=int(j.sn.vis+j.tf.vis);
@@ -328,6 +359,43 @@ $('mobSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   document.querySelectorAll('#mobSeg button').forEach(x=>x.classList.toggle('on',x===b));
   $('split').className='split'+(b.dataset.v==='ambos'?'':' only-'+b.dataset.v);
   Object.values(CH).forEach(c=>c.resize())};
+/* ============ REPASSES ============ */
+const lsg=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lss=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+$('chkRep').checked=lsg('bip_rep')==='1';
+$('chkRep').onchange=()=>{lss('bip_rep',$('chkRep').checked?'1':'0');agendar(0)};
+$('repKey').value=lsg('bip_key')||'';
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function carregarRep(){
+  try{
+    const r=await fetch(`${API_URL}/bi/repasses`,{cache:'no-store'});const j=await r.json();
+    if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
+    const val={};(j.itens||[]).forEach(x=>val[nz(x.p)]=x.v);
+    const prods=[...new Set([...(j.produtos||[]).map(nz),...Object.keys(val)])].sort((a,b)=>(val[b]?1:0)-(val[a]?1:0)||a.localeCompare(b));
+    $('repTab').innerHTML='<tr><th>Produto (ingresso)</th><th class="n">Valor do repasse (R$)</th></tr>'+
+      prods.map(p=>`<tr><td>${esc(p)}</td><td class="n"><input type="number" min="0" step="0.01" data-p="${esc(p)}" value="${val[p]!=null?val[p]:''}" placeholder="—"></td></tr>`).join('');
+    $('repInfo').textContent=(j.atualizado?`Última atualização: ${j.atualizado.split('-').reverse().join('/')}. `:'')+
+      (j.editavel?'':'A gravação pela tela ainda não está ativada no servidor (falta a variável GITHUB_TOKEN). Por enquanto, edite o arquivo repasses.json no repositório bi-parques-server.');
+    $('repSalvar').disabled=!j.editavel;$('repSalvar').style.opacity=j.editavel?1:.4;
+  }catch(e){$('repTab').innerHTML=`<tr><td class="er">Não foi possível carregar: ${esc(e.message)}</td></tr>`}
+}
+$('repSalvar').onclick=async()=>{
+  const itens=[...document.querySelectorAll('#repTab input[data-p]')].filter(i=>i.value!=='').map(i=>({p:i.dataset.p,v:+i.value}));
+  lss('bip_key',$('repKey').value);$('repMsg').className='';$('repMsg').textContent='Salvando…';
+  try{
+    const r=await fetch(`${API_URL}/bi/repasses`,{method:'PUT',headers:{'content-type':'application/json','x-admin-key':$('repKey').value},body:JSON.stringify({itens})});
+    const j=await r.json().catch(()=>({}));if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
+    $('repMsg').className='ok';$('repMsg').textContent=`Salvo: ${j.itens.length} produtos com repasse.`;carregarRep();
+  }catch(e){$('repMsg').className='er';$('repMsg').textContent=e.message}
+};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  const rep=b.dataset.t==='rep';
+  $('viewRep').style.display=rep?'block':'none';
+  ['split','mobSeg'].forEach(id=>$(id).style.display=rep?'none':'');
+  document.querySelector('.filtros').style.display=rep?'none':'';
+  document.querySelector('.nota').style.display=rep?'none':'';
+  if(rep)carregarRep();else{Object.values(CH).forEach(c=>c.resize());agendar(0)}
+};
 atalho('hoje');
 setInterval(atualizar,10*60*1000); // atualiza a cada 10 min
 </script>
