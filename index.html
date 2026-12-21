@@ -24,6 +24,8 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;b
 .cons b{display:block;color:var(--tx);font-size:16px}
 .demo{background:#3a2c06;color:#ffd77a;font-size:12px;text-align:center;padding:5px;border-bottom:1px solid #5a4510}
 .mob{display:none}
+.nota{color:var(--mut);font-size:11.5px;padding:4px 16px 18px;margin:0}
+.muted{color:var(--mut)}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:0;min-height:calc(100vh - 90px)}
 .park{padding:16px;display:flex;flex-direction:column;gap:14px}
 .park.tf{background:linear-gradient(180deg,var(--tfbg) 0%,var(--bg) 420px);border-right:1px solid var(--line)}
@@ -65,7 +67,7 @@ tr:last-child td{border-bottom:none}
 </style>
 </head>
 <body>
-<div class="demo">⚠️ Dados de demonstração. O layout está pronto e os números entram quando a API do PWI estiver conectada.</div>
+<div class="demo" id="aviso" style="display:none"></div>
 <div class="top">
   <h1>BI Parques <small>Gramado</small></h1>
   <div class="seg" id="per">
@@ -83,11 +85,12 @@ tr:last-child td{border-bottom:none}
 </div>
 
 <main class="split only-tf" id="split"></main>
+<p class="nota">Faturamento = vendas registradas no PWI (bilheteria, atrações e fotos). Ingressos vendidos pelo site (Ticketmaster) e por parceiros entram no PWI com valor R$ 0: contam como visitantes, mas a receita deles não aparece aqui.</p>
 
 <script>
 /* ============ CONFIG ============ */
-const MODO='demo';            // 'api' quando o Railway estiver no ar
-const API_URL='';             // ex.: https://bi-parques-server.up.railway.app
+const MODO='api';             // 'demo' para dados fictícios
+const API_URL='https://bi-parques-server-production.up.railway.app';
 
 const PARQUES={
   tf:{nome:'Transformers Energon Mission',sub:'Parque + loja temática',c1:'#8b4dff',c2:'#e8283f'},
@@ -96,13 +99,20 @@ const PARQUES={
 
 /* ============ DADOS ============ */
 // Contrato de dados: cada parque devolve {fat,fatAnt,vis,visAnt,pedidos,pedAnt,dias[],horas[],mix[],top[]}
-async function carregar(parque,periodo){
-  if(MODO==='api'){
-    const r=await fetch(`${API_URL}/bi/resumo?parque=${parque}&periodo=${periodo}`,{cache:'no-store'});
-    return r.json();
-  }
-  return demo(parque,periodo);
+const CACHE={};
+async function buscar(periodo){
+  const r=await fetch(`${API_URL}/bi/resumo?periodo=${periodo}`,{cache:'no-store'});
+  const j=await r.json().catch(()=>({erro:'Resposta inválida da API'}));
+  if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
+  return j;
 }
+async function carregar(parque,periodo){
+  if(MODO!=='api')return demo(parque,periodo);
+  if(!CACHE[periodo])CACHE[periodo]=buscar(periodo).catch(e=>{delete CACHE[periodo];throw e});
+  return (await CACHE[periodo])[parque];
+}
+const NOMES={'INGRESSOS':'Ingressos','EXPERIÊNCIAS E ENTRETENIMENTO':'Experiências','FOTOS E PRODUTOS FOTOGRÁFICOS':'Fotos','OUTROS':'Outros'};
+const nomeMix=n=>NOMES[n]||n.charAt(0)+n.slice(1).toLowerCase();
 function rng(seed){return()=>{seed=(seed*9301+49297)%233280;return seed/233280}}
 function demo(p,per){
   const r=rng(p==='tf'?11:29),esc=p==='tf'?1:.82;
@@ -127,7 +137,7 @@ const brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFr
 const brl2=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const int=v=>Math.round(v).toLocaleString('pt-BR');
 const kfmt=v=>v>=1000?(v/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':int(v);
-function delta(a,b){if(!b)return'';const p=(a/b-1)*100,c=p>=0?'up':'down';
+function delta(a,b){if(!b)return'<span class="muted">sem base de comparação</span>';const p=(a/b-1)*100,c=p>=0?'up':'down';
   return `<span class="${c}">${p>=0?'▲':'▼'} ${Math.abs(p).toFixed(1).replace('.',',')}%</span> vs período anterior`}
 
 /* ============ RENDER ============ */
@@ -142,8 +152,8 @@ function bloco(k){
     <div class="ph"><div class="stripe"></div><div><h2>${P.nome}</h2><p>${P.sub}</p></div></div>
     <div class="kpis">
       <div class="kpi hero"><div class="l">Faturamento líquido</div><div class="v" id="${k}-fat">–</div><div class="d" id="${k}-fatd"></div></div>
-      <div class="kpi"><div class="l">Visitantes</div><div class="v" id="${k}-vis">–</div><div class="d" id="${k}-visd"></div></div>
-      <div class="kpi"><div class="l">Ticket médio / visitante</div><div class="v" id="${k}-tm">–</div><div class="d" id="${k}-tmd"></div></div>
+      <div class="kpi"><div class="l">Visitantes</div><div class="v" id="${k}-vis">–</div><div class="d" id="${k}-visd"></div><div class="d" id="${k}-visx"></div></div>
+      <div class="kpi"><div class="l">Ticket médio / visitante pagante</div><div class="v" id="${k}-tm">–</div><div class="d" id="${k}-tmd"></div></div>
       <div class="kpi"><div class="l">Pedidos</div><div class="v" id="${k}-ped">–</div><div class="d" id="${k}-pedd"></div></div>
       <div class="kpi"><div class="l">Gasto por pedido</div><div class="v" id="${k}-gp">–</div><div class="d">faturamento ÷ pedidos</div></div>
     </div>
@@ -159,16 +169,19 @@ function bloco(k){
 function grafico(id,cfg){if(CH[id])CH[id].destroy();CH[id]=new Chart(document.getElementById(id),cfg)}
 
 function render(k,d){
-  const P=PARQUES[k],tm=d.fat/d.vis,tmAnt=d.fatAnt/d.visAnt;
+  const P=PARQUES[k],div=(a,b)=>b?a/b:0;
+  const base=d.visPag!=null?d.visPag:d.vis;
+  const tm=div(d.fat,base),tmAnt=div(d.fatAnt,d.visAnt);
   document.getElementById(k+'-fat').textContent=brl(d.fat);
   document.getElementById(k+'-fatd').innerHTML=delta(d.fat,d.fatAnt);
   document.getElementById(k+'-vis').textContent=int(d.vis);
   document.getElementById(k+'-visd').innerHTML=delta(d.vis,d.visAnt);
+  document.getElementById(k+'-visx').textContent=d.visPag!=null?`${int(d.visPag)} pagantes · ${int(d.vis-d.visPag)} site, parceiros e cortesias`:'';
   document.getElementById(k+'-tm').textContent=brl2(tm);
-  document.getElementById(k+'-tmd').innerHTML=delta(tm,tmAnt);
+  document.getElementById(k+'-tmd').innerHTML='faturamento ÷ pagantes';
   document.getElementById(k+'-ped').textContent=int(d.pedidos);
   document.getElementById(k+'-pedd').innerHTML=delta(d.pedidos,d.pedAnt);
-  document.getElementById(k+'-gp').textContent=brl2(d.fat/d.pedidos);
+  document.getElementById(k+'-gp').textContent=brl2(div(d.fat,d.pedidos));
 
   grafico(k+'-cd',{type:'line',data:{labels:d.dias.map(x=>x.d),datasets:[{data:d.dias.map(x=>x.v),borderColor:P.c1,borderWidth:2,
     backgroundColor:P.c1+'22',fill:true,tension:.3,pointRadius:4,pointBackgroundColor:P.c1,pointBorderColor:'#151821',pointBorderWidth:2,pointHoverRadius:6}]},
@@ -180,18 +193,24 @@ function render(k,d){
       scales:{x:{grid:noGrid,ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:6}},y:{grid,beginAtZero:true}}}});
 
   const tot=d.mix.reduce((a,x)=>a+x.v,0);
-  grafico(k+'-cm',{type:'bar',data:{labels:d.mix.map(x=>x.n),datasets:[{data:d.mix.map(x=>x.v),backgroundColor:P.c1,borderRadius:4,borderSkipped:'start',maxBarThickness:16}]},
+  grafico(k+'-cm',{type:'bar',data:{labels:d.mix.map(x=>nomeMix(x.n)),datasets:[{data:d.mix.map(x=>x.v),backgroundColor:P.c1,borderRadius:4,borderSkipped:'start',maxBarThickness:16}]},
     options:{indexAxis:'y',maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{...tip,callbacks:{label:c=>`${brl(c.raw)} · ${(c.raw/tot*100).toFixed(1).replace('.',',')}%`}}},
       scales:{x:{grid,ticks:{callback:v=>kfmt(v),maxTicksLimit:4}},y:{grid:noGrid}}}});
 
-  const mx=d.top[0].v;
-  document.getElementById(k+'-top').innerHTML='<tr><th>Produto</th><th class="n">Qtd</th><th class="n">Faturamento</th></tr>'+
-    d.top.map(x=>`<tr><td>${x.n}<div class="bar" style="width:${x.v/mx*100}%"></div></td><td class="n">${int(x.q)}</td><td class="n">${brl(x.v)}</td></tr>`).join('');
+  const mx=d.top.length?Math.max(d.top[0].v,1):1;
+  document.getElementById(k+'-top').innerHTML=!d.top.length?'<tr><td class="muted">Sem vendas no período.</td></tr>':'<tr><th>Produto</th><th class="n">Qtd</th><th class="n">Faturamento</th></tr>'+
+    d.top.map(x=>`<tr><td>${x.n}<div class="bar" style="width:${Math.max(x.v/mx*100,2)}%"></div></td><td class="n">${int(x.q)}</td><td class="n">${brl(x.v)}</td></tr>`).join('');
 }
 
 let PER='hoje';
-async function atualizar(){
-  const [tf,sn]=await Promise.all([carregar('tf',PER),carregar('sn',PER)]);
+async function atualizar(forcar){
+  if(forcar)delete CACHE[PER];
+  const av=document.getElementById('aviso');
+  let tf,sn;
+  try{[tf,sn]=await Promise.all([carregar('tf',PER),carregar('sn',PER)])}
+  catch(e){av.style.display='block';av.textContent='⚠️ Não foi possível carregar os dados: '+e.message;return}
+  av.style.display=MODO==='api'?'none':'block';
+  if(MODO!=='api')av.textContent='⚠️ Dados de demonstração.';
   render('tf',tf);render('sn',sn);
   document.getElementById('cFat').textContent=brl(tf.fat+sn.fat);
   document.getElementById('cVis').textContent=int(tf.vis+sn.vis);
@@ -206,6 +225,7 @@ document.getElementById('mobSeg').onclick=e=>{const b=e.target.closest('button')
   document.getElementById('split').className='split'+(b.dataset.v==='ambos'?'':' only-'+b.dataset.v);
   Object.values(CH).forEach(c=>c.resize())};
 atualizar();
+setInterval(()=>{Object.keys(CACHE).forEach(k=>delete CACHE[k]);atualizar()},10*60*1000); // atualiza a cada 10 min
 </script>
 </body>
 </html>
