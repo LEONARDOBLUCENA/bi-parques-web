@@ -446,9 +446,12 @@ const pct=v=>v==null?'—':String(v).replace('.',',')+'%';
 async function carregarCad(){
   const r=await fetch(`${API_URL}/bi/repasses`,{cache:'no-store'});const j=await r.json();
   if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
-  CAD={parceiros:(j.parceiros||[]).map(pc=>({...pc,itens:pc.itens.map(x=>({...x}))}))};PRODS=(j.produtos||[]).map(nz);
+  CAD={parceiros:(j.parceiros||[]).map(pc=>({...pc,ignorar:[...(pc.ignorar||[])],itens:pc.itens.map(x=>({...x}))}))};PRODS=(j.produtos||[]).map(nz);
+  (j.automaticos||[]).forEach(a=>{const pc=CAD.parceiros.find(x=>x.nome===a.parceiro);if(pc)pc.itens.push({p:a.p,v:a.v,auto:true})});
+  const nAuto=(j.automaticos||[]).length;
   $('dlProd').innerHTML=PRODS.map(p=>`<option value="${esc(p)}">`).join('');
   $('repInfo').textContent=(j.atualizado?`Última atualização: ${j.atualizado.split('-').reverse().join('/')}. `:'')+
+    (nAuto?`${nAuto} produto${nAuto>1?'s':''} novo${nAuto>1?'s':''} de parceiro detectado${nAuto>1?'s':''} no PWI e incluído${nAuto>1?'s':''} automaticamente (marcados como "automático"). Clique em Salvar para fixar. `:'')+
     (j.editavel?'':'A gravação pela tela não está ativada no servidor (falta a variável GITHUB_TOKEN).');
   $('repSalvar').disabled=!j.editavel;$('repSalvar').style.opacity=j.editavel?1:.4;
   desenharCad();
@@ -460,6 +463,7 @@ function desenharCad(){
       <button class="x" data-del-par="${i}" title="Excluir parceiro">✕</button></div>
     <table><tr><th>Produto no PWI</th><th class="n">Valor do repasse (R$)</th><th></th></tr>
     ${pc.itens.map((x,k)=>`<tr><td><input type="text" class="prod" list="dlProd" data-i="${i}" data-k="${k}" data-c="p" value="${esc(x.p)}" placeholder="Escolha ou digite o produto">
+        ${x.auto?'<span class="badge">automático</span>':''}
         ${x.p&&PRODS.length&&!PRODS.includes(nz(x.p))?'<span class="aviso-p">⚠ produto não encontrado no PWI: confira o nome</span>':''}</td>
       <td class="n"><input type="number" min="0" step="0.01" data-i="${i}" data-k="${k}" data-c="v" value="${x.v??''}"></td>
       <td class="n"><button class="x" data-del-it="${i}:${k}" title="Remover produto">✕</button></td></tr>`).join('')}
@@ -472,18 +476,21 @@ $('rCadBody').addEventListener('input',e=>{const t=e.target,i=+t.dataset.i,c=t.d
 $('rCadBody').addEventListener('change',e=>{if(e.target.dataset.c==='p')desenharCad()});
 $('rCadBody').addEventListener('click',e=>{const t=e.target;
   if(t.dataset.delPar!=null){if(confirmarExclusao(CAD.parceiros[+t.dataset.delPar].nome)){CAD.parceiros.splice(+t.dataset.delPar,1);desenharCad()}}
-  else if(t.dataset.delIt){const[i,k]=t.dataset.delIt.split(':').map(Number);CAD.parceiros[i].itens.splice(k,1);desenharCad()}
+  else if(t.dataset.delIt){const[i,k]=t.dataset.delIt.split(':').map(Number);const pc=CAD.parceiros[i],it=pc.itens[k];
+    if(it.auto&&it.p)pc.ignorar=[...new Set([...(pc.ignorar||[]),nz(it.p)])];   // não volta a ser incluído sozinho
+    pc.itens.splice(k,1);desenharCad()}
   else if(t.dataset.addIt!=null){CAD.parceiros[+t.dataset.addIt].itens.push({p:'',v:null});desenharCad()}});
 function confirmarExclusao(n){return window.confirm(`Excluir o parceiro "${n}" do cadastro? (só vale depois de Salvar)`)}
 $('rAddPar').onclick=()=>{CAD.parceiros.push({nome:'',comissao:null,itens:[{p:'',v:null}]});desenharCad()};
 $('repSalvar').onclick=async()=>{
-  const body={parceiros:CAD.parceiros.map(pc=>({nome:pc.nome,comissao:pc.comissao,itens:pc.itens.filter(x=>x.p&&x.v>0)}))};
+  const body={parceiros:CAD.parceiros.map(pc=>({nome:pc.nome,comissao:pc.comissao,ignorar:pc.ignorar||[],
+    itens:pc.itens.filter(x=>x.p&&x.v>0).map(x=>({p:x.p,v:x.v}))}))};
   lss('bip_key',$('repKey').value);$('repMsg').className='';$('repMsg').textContent='Salvando…';
   try{
     const r=await fetch(`${API_URL}/bi/repasses`,{method:'PUT',headers:{'content-type':'application/json','x-admin-key':$('repKey').value},body:JSON.stringify(body)});
     const j=await r.json().catch(()=>({}));if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
     const n=j.parceiros.reduce((a,p)=>a+p.itens.length,0);
-    $('repMsg').className='ok';$('repMsg').textContent=`Salvo: ${j.parceiros.length} parceiros, ${n} produtos.`;
+    $('repMsg').className='ok';$('repMsg').textContent=`Salvo: ${j.parceiros.length} parceiros, ${n} produtos.`;CAD={parceiros:[]};
     await carregarCad();atualizarRep();
   }catch(e){$('repMsg').className='er';$('repMsg').textContent=e.message}
 };
