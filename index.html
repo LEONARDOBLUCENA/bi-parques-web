@@ -90,10 +90,18 @@ tr:last-child td{border-bottom:none}
 .tog input{accent-color:#e8eaf0;width:15px;height:15px}
 .tog:has(input:checked){color:var(--tx);border-color:#56607a}
 .badge{font-size:10.5px;background:#2d3547;color:#cfd5e3;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px}
-#viewRep{display:none;max-width:760px;margin:0 auto;padding:20px 16px}
+#viewRep{display:none;max-width:1100px;margin:0 auto;padding:20px 16px}
 #viewRep h2{margin:0 0 4px;font-size:18px}#viewRep p{color:var(--tx2);font-size:13px;line-height:1.5}
 #viewRep input[type=number],#viewRep input[type=password]{background:#11141b;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:7px 9px;font-size:13px;width:130px;text-align:right}
 #viewRep input[type=password]{text-align:left;width:220px}
+.parc{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+.parc .cab{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+#viewRep .parc input[type=text]{background:#11141b;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:7px 9px;font-size:13px}
+.parc .nome{width:220px;font-weight:600}.parc .prod{width:100%;min-width:220px}
+.x{background:none;border:none;color:var(--mut);cursor:pointer;font-size:16px}.x:hover{color:var(--down)}
+tr.grp{cursor:pointer}tr.grp:hover td{background:#1b1f2a}
+tr.det td{font-size:12px;color:var(--tx2);background:#12151c}
+.aviso-p{color:#ffcf6b;font-size:11px;display:block}
 .btn{background:#e8eaf0;color:#111;border:none;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}
 .btn.sec{background:#262b37;color:var(--tx)}
 #repMsg{font-size:13px;margin-left:10px}
@@ -142,16 +150,30 @@ tr:last-child td{border-bottom:none}
 <main class="split only-sn" id="split"></main>
 <main class="split only-sn" id="splitIng" style="display:none"></main>
 <section id="viewRep">
-  <h2>Valores de repasse</h2>
-  <p>Ingressos vendidos por site e parceiros entram no PWI com valor zero ou simbólico. Cadastre aqui quanto o parque recebe por ingresso.
-  Com <b>Considerar repasses</b> ligado, o BI usa <b>quantidade × valor do repasse</b> no lugar do valor do PWI. Produtos em branco ficam com o valor original.</p>
-  <div class="card"><table id="repTab"><tr><td class="muted">Carregando…</td></tr></table></div>
-  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px">
-    <input type="password" id="repKey" placeholder="Chave admin para salvar">
-    <button class="btn" id="repSalvar">Salvar</button>
-    <span id="repMsg"></span>
+  <h2>Repasses de parceiros</h2>
+  <p>Ingressos vendidos por site e parceiros entram no PWI com valor zero ou simbólico. Aqui você acompanha quantos ingressos de cada parceiro foram
+  <b>trocados no PWI</b> e quantos <b>entraram na catraca</b> no período dos filtros, e quanto cada parceiro deve.
+  <b>A receber = ingressos trocados × valor do repasse</b>, o mesmo valor que soma no faturamento quando "Considerar repasses" está ligado.</p>
+  <div class="kpis mini">
+    <div class="kpi"><div class="l">A receber no período</div><div class="v" id="rTot">–</div></div>
+    <div class="kpi"><div class="l">Ingressos trocados</div><div class="v" id="rTro">–</div></div>
+    <div class="kpi"><div class="l">Entradas na catraca</div><div class="v" id="rEnt">–</div></div>
+    <div class="kpi"><div class="l">Parceiros com movimento</div><div class="v" id="rPar">–</div></div>
   </div>
-  <p id="repInfo" class="muted" style="font-size:12px"></p>
+  <div class="card" style="margin-top:12px"><h3>Por parceiro <span>clique no parceiro para ver os produtos</span></h3>
+    <div class="tabwrap" style="max-height:none"><table id="rTab"></table></div></div>
+  <details class="card" id="rCad" style="margin-top:12px">
+    <summary style="cursor:pointer;font-weight:600;color:var(--tx2)">Cadastro de parceiros e valores de repasse</summary>
+    <div id="rCadBody" style="margin-top:12px"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px">
+      <button class="btn sec" id="rAddPar">+ Parceiro</button>
+      <input type="password" id="repKey" placeholder="Chave admin para salvar">
+      <button class="btn" id="repSalvar">Salvar</button>
+      <span id="repMsg"></span>
+    </div>
+    <p id="repInfo" class="muted" style="font-size:12px"></p>
+  </details>
+  <datalist id="dlProd"></datalist>
 </section>
 <p class="nota">Faturamento = vendas registradas no PWI (bilheteria, atrações e fotos). Ingressos vendidos pelo site (Ticketmaster) e por parceiros entram no PWI com valor zero ou simbólico; com "Considerar repasses" ligado, são valorizados pela tabela da aba Repasses.
 Ticket médio total = faturamento ÷ visitantes · ticket médio de ingressos, fotos e atrações = faturamento da categoria ÷ visitantes.</p>
@@ -327,7 +349,7 @@ document.addEventListener('click',e=>{
 
 async function atualizar(){
   if(TAB==='ing')return atualizarIng();
-  if(TAB==='rep')return;
+  if(TAB==='rep')return atualizarRep();
   const meu=++REQ,av=$('aviso');
   $('split').classList.add('carregando');
   try{
@@ -416,29 +438,89 @@ const lsg=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lss=(k,v
 $('chkRep').checked=lsg('bip_rep')==='1';
 $('chkRep').onchange=()=>{lss('bip_rep',$('chkRep').checked?'1':'0');agendar(0)};
 $('repKey').value=lsg('bip_key')||'';
-const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-async function carregarRep(){
-  try{
-    const r=await fetch(`${API_URL}/bi/repasses`,{cache:'no-store'});const j=await r.json();
-    if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
-    const val={};(j.itens||[]).forEach(x=>val[nz(x.p)]=x.v);
-    const prods=[...new Set([...(j.produtos||[]).map(nz),...Object.keys(val)])].sort((a,b)=>(val[b]?1:0)-(val[a]?1:0)||a.localeCompare(b));
-    $('repTab').innerHTML='<tr><th>Produto (ingresso)</th><th class="n">Valor do repasse (R$)</th></tr>'+
-      prods.map(p=>`<tr><td>${esc(p)}</td><td class="n"><input type="number" min="0" step="0.01" data-p="${esc(p)}" value="${val[p]!=null?val[p]:''}" placeholder="—"></td></tr>`).join('');
-    $('repInfo').textContent=(j.atualizado?`Última atualização: ${j.atualizado.split('-').reverse().join('/')}. `:'')+
-      (j.editavel?'':'A gravação pela tela ainda não está ativada no servidor (falta a variável GITHUB_TOKEN). Por enquanto, edite o arquivo repasses.json no repositório bi-parques-server.');
-    $('repSalvar').disabled=!j.editavel;$('repSalvar').style.opacity=j.editavel?1:.4;
-  }catch(e){$('repTab').innerHTML=`<tr><td class="er">Não foi possível carregar: ${esc(e.message)}</td></tr>`}
+const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let CAD={parceiros:[]},PRODS=[],ABERTOS=new Set();
+const pct=v=>v==null?'—':String(v).replace('.',',')+'%';
+
+async function carregarCad(){
+  const r=await fetch(`${API_URL}/bi/repasses`,{cache:'no-store'});const j=await r.json();
+  if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
+  CAD={parceiros:(j.parceiros||[]).map(pc=>({...pc,itens:pc.itens.map(x=>({...x}))}))};PRODS=(j.produtos||[]).map(nz);
+  $('dlProd').innerHTML=PRODS.map(p=>`<option value="${esc(p)}">`).join('');
+  $('repInfo').textContent=(j.atualizado?`Última atualização: ${j.atualizado.split('-').reverse().join('/')}. `:'')+
+    (j.editavel?'':'A gravação pela tela não está ativada no servidor (falta a variável GITHUB_TOKEN).');
+  $('repSalvar').disabled=!j.editavel;$('repSalvar').style.opacity=j.editavel?1:.4;
+  desenharCad();
 }
+function desenharCad(){
+  $('rCadBody').innerHTML=CAD.parceiros.map((pc,i)=>`<div class="parc">
+    <div class="cab"><input type="text" class="nome" data-i="${i}" data-c="nome" value="${esc(pc.nome)}" placeholder="Nome do parceiro">
+      <span class="muted" style="font-size:12px">Comissão</span><input type="number" step="0.01" min="0" max="100" data-i="${i}" data-c="comissao" value="${pc.comissao??''}" style="width:80px" placeholder="%"><span class="muted">%</span>
+      <button class="x" data-del-par="${i}" title="Excluir parceiro">✕</button></div>
+    <table><tr><th>Produto no PWI</th><th class="n">Valor do repasse (R$)</th><th></th></tr>
+    ${pc.itens.map((x,k)=>`<tr><td><input type="text" class="prod" list="dlProd" data-i="${i}" data-k="${k}" data-c="p" value="${esc(x.p)}" placeholder="Escolha ou digite o produto">
+        ${x.p&&PRODS.length&&!PRODS.includes(nz(x.p))?'<span class="aviso-p">⚠ produto não encontrado no PWI: confira o nome</span>':''}</td>
+      <td class="n"><input type="number" min="0" step="0.01" data-i="${i}" data-k="${k}" data-c="v" value="${x.v??''}"></td>
+      <td class="n"><button class="x" data-del-it="${i}:${k}" title="Remover produto">✕</button></td></tr>`).join('')}
+    <tr><td colspan="3"><button class="btn sec" data-add-it="${i}" style="padding:5px 10px;font-size:12px">+ Produto</button></td></tr></table>
+  </div>`).join('')||'<p class="muted">Nenhum parceiro cadastrado.</p>';
+}
+$('rCadBody').addEventListener('input',e=>{const t=e.target,i=+t.dataset.i,c=t.dataset.c;if(!c)return;
+  if(t.dataset.k!=null){const it=CAD.parceiros[i].itens[+t.dataset.k];it[c]=c==='v'?(t.value===''?null:+t.value):nz(t.value)}
+  else CAD.parceiros[i][c]=c==='comissao'?(t.value===''?null:+t.value):t.value;});
+$('rCadBody').addEventListener('change',e=>{if(e.target.dataset.c==='p')desenharCad()});
+$('rCadBody').addEventListener('click',e=>{const t=e.target;
+  if(t.dataset.delPar!=null){if(confirmarExclusao(CAD.parceiros[+t.dataset.delPar].nome)){CAD.parceiros.splice(+t.dataset.delPar,1);desenharCad()}}
+  else if(t.dataset.delIt){const[i,k]=t.dataset.delIt.split(':').map(Number);CAD.parceiros[i].itens.splice(k,1);desenharCad()}
+  else if(t.dataset.addIt!=null){CAD.parceiros[+t.dataset.addIt].itens.push({p:'',v:null});desenharCad()}});
+function confirmarExclusao(n){return window.confirm(`Excluir o parceiro "${n}" do cadastro? (só vale depois de Salvar)`)}
+$('rAddPar').onclick=()=>{CAD.parceiros.push({nome:'',comissao:null,itens:[{p:'',v:null}]});desenharCad()};
 $('repSalvar').onclick=async()=>{
-  const itens=[...document.querySelectorAll('#repTab input[data-p]')].filter(i=>i.value!=='').map(i=>({p:i.dataset.p,v:+i.value}));
+  const body={parceiros:CAD.parceiros.map(pc=>({nome:pc.nome,comissao:pc.comissao,itens:pc.itens.filter(x=>x.p&&x.v>0)}))};
   lss('bip_key',$('repKey').value);$('repMsg').className='';$('repMsg').textContent='Salvando…';
   try{
-    const r=await fetch(`${API_URL}/bi/repasses`,{method:'PUT',headers:{'content-type':'application/json','x-admin-key':$('repKey').value},body:JSON.stringify({itens})});
+    const r=await fetch(`${API_URL}/bi/repasses`,{method:'PUT',headers:{'content-type':'application/json','x-admin-key':$('repKey').value},body:JSON.stringify(body)});
     const j=await r.json().catch(()=>({}));if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
-    $('repMsg').className='ok';$('repMsg').textContent=`Salvo: ${j.itens.length} produtos com repasse.`;carregarRep();
+    const n=j.parceiros.reduce((a,p)=>a+p.itens.length,0);
+    $('repMsg').className='ok';$('repMsg').textContent=`Salvo: ${j.parceiros.length} parceiros, ${n} produtos.`;
+    await carregarCad();atualizarRep();
   }catch(e){$('repMsg').className='er';$('repMsg').textContent=e.message}
 };
+
+async function atualizarRep(){
+  const meu=++REQ,av=$('aviso');$('viewRep').classList.add('carregando');
+  try{
+    if(!CAD.parceiros.length)await carregarCad();
+    const p=new URLSearchParams({anos:[...SEL.ano].join(','),meses:[...SEL.mes].join(','),dias:[...SEL.dia].join(',')});
+    const r=await fetch(`${API_URL}/bi/repasses/movimento?${p}`,{cache:'no-store'});
+    const j=await r.json().catch(()=>({erro:'Resposta inválida da API'}));
+    if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
+    if(meu!==REQ)return;
+    renderRep(j.produtos||[]);av.style.display='none';
+    $('cUpd').textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  }catch(e){if(meu!==REQ)return;av.style.display='block';av.textContent='⚠️ Não foi possível carregar os repasses: '+e.message}
+  finally{if(meu===REQ)$('viewRep').classList.remove('carregando')}
+}
+function renderRep(prods){
+  const com={};CAD.parceiros.forEach(pc=>com[pc.nome]=pc.comissao);
+  const G={};CAD.parceiros.forEach(pc=>G[pc.nome]={nome:pc.nome,itens:[],sn:0,tf:0,tro:0,ent:0,rec:0});
+  prods.forEach(x=>{const g=G[x.parceiro]||(G[x.parceiro]={nome:x.parceiro,itens:[],sn:0,tf:0,tro:0,ent:0,rec:0});
+    g.itens.push(x);if(x.parque)g[x.parque]+=x.trocados;g.tro+=x.trocados;g.ent+=x.entradas;g.rec+=x.receber});
+  const gs=Object.values(G).sort((a,b)=>b.rec-a.rec||b.ent-a.ent);
+  const T=gs.reduce((a,g)=>({sn:a.sn+g.sn,tf:a.tf+g.tf,tro:a.tro+g.tro,ent:a.ent+g.ent,rec:a.rec+g.rec}),{sn:0,tf:0,tro:0,ent:0,rec:0});
+  $('rTot').textContent=brl2(T.rec);$('rTro').textContent=int(T.tro);$('rEnt').textContent=int(T.ent);
+  $('rPar').textContent=`${gs.filter(g=>g.tro||g.ent).length} de ${gs.length}`;
+  $('cFat').textContent=brl(T.rec);$('cVis').textContent=int(T.ent);
+  $('rTab').innerHTML='<thead><tr><th>Parceiro</th><th class="n">Comissão</th><th class="n">Senna</th><th class="n">Transformers</th><th class="n">Trocados</th><th class="n">Entradas</th><th class="n">A receber</th><th class="n">%</th></tr></thead><tbody>'+
+    gs.map(g=>{const ab=ABERTOS.has(g.nome);
+      return `<tr class="grp" data-g="${esc(g.nome)}"><td>${ab?'▾':'▸'} <b>${esc(g.nome)}</b>${!g.itens.length?' <span class="muted">(sem produtos)</span>':''}</td><td class="n">${pct(com[g.nome])}</td><td class="n">${int(g.sn)}</td><td class="n">${int(g.tf)}</td><td class="n">${int(g.tro)}</td><td class="n">${int(g.ent)}</td><td class="n"><b>${brl2(g.rec)}</b></td><td class="n">${(div(g.rec,T.rec)*100).toFixed(1).replace('.',',')}%</td></tr>`+
+      (ab?g.itens.map(x=>`<tr class="det"><td style="padding-left:22px">${esc(x.p)}</td><td class="n">${brl2(x.v)}</td><td class="n">${x.parque==='sn'?int(x.trocados):''}</td><td class="n">${x.parque==='tf'?int(x.trocados):''}</td><td class="n">${int(x.trocados)}</td><td class="n">${int(x.entradas)}</td><td class="n">${brl2(x.receber)}</td><td></td></tr>`).join(''):'')}).join('')+
+    `<tr class="tot"><td>Total</td><td></td><td class="n">${int(T.sn)}</td><td class="n">${int(T.tf)}</td><td class="n">${int(T.tro)}</td><td class="n">${int(T.ent)}</td><td class="n">${brl2(T.rec)}</td><td class="n">100%</td></tr></tbody>`;
+  window._lastRep=prods;
+}
+$('rTab').addEventListener('click',e=>{const tr=e.target.closest('tr.grp');if(!tr)return;
+  const n=tr.dataset.g;ABERTOS.has(n)?ABERTOS.delete(n):ABERTOS.add(n);renderRep(window._lastRep||[])});
+
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
   TAB=b.dataset.t;
@@ -446,12 +528,13 @@ $('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   $('split').style.display=TAB==='painel'?'':'none';
   $('splitIng').style.display=TAB==='ing'?'':'none';
   $('mobSeg').style.display=TAB==='rep'?'none':'';
-  document.querySelector('.filtros').style.display=TAB==='rep'?'none':'';
   document.querySelector('.tog').style.display=TAB==='painel'?'':'none';
   document.querySelector('.nota').style.display=TAB==='painel'?'':'none';
-  document.querySelector('.cons').firstElementChild.style.visibility=TAB==='ing'?'hidden':'';
-  document.querySelector('.cons').children[1].firstChild.textContent=TAB==='ing'?'Ingressos emitidos':'Visitantes total';
-  if(TAB==='rep')carregarRep();else{agendar(0);setTimeout(()=>Object.values(CH).forEach(c=>c.resize()),50)}
+  const cons=document.querySelector('.cons');
+  cons.firstElementChild.style.visibility=TAB==='ing'?'hidden':'';
+  cons.firstElementChild.firstChild.textContent=TAB==='rep'?'Repasses a receber':'Faturamento total';
+  cons.children[1].firstChild.textContent=TAB==='ing'?'Ingressos emitidos':TAB==='rep'?'Entradas de parceiros':'Visitantes total';
+  agendar(0);if(TAB==='painel')setTimeout(()=>Object.values(CH).forEach(c=>c.resize()),50);
 };
 atalho('hoje');
 setInterval(atualizar,10*60*1000); // atualiza a cada 10 min
