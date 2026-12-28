@@ -151,16 +151,17 @@ tr.det td{font-size:12px;color:var(--tx2);background:#12151c}
 <main class="split only-sn" id="splitIng" style="display:none"></main>
 <section id="viewRep">
   <h2>Repasses de parceiros</h2>
-  <p>Ingressos vendidos por site e parceiros entram no PWI com valor zero ou simbólico. Aqui você acompanha quantos ingressos de cada parceiro foram
-  <b>trocados no PWI</b> e quantos <b>entraram na catraca</b> no período dos filtros, e quanto cada parceiro deve.
-  <b>A receber = ingressos trocados × valor do repasse</b>, o mesmo valor que soma no faturamento quando "Considerar repasses" está ligado.</p>
+  <p>Ingressos vendidos por site e parceiros entram no PWI com valor zero ou simbólico. Aqui você acompanha quantas pessoas de cada parceiro
+  <b>entraram na catraca</b> no período dos filtros e quanto cada parceiro deve.
+  <b>A receber = entradas na catraca (ingressos não cancelados) × valor do repasse</b>, o mesmo valor que soma no faturamento quando "Considerar repasses" está ligado.
+  Entradas de ingressos cancelados aparecem à parte e não são cobradas.</p>
   <div class="kpis mini">
     <div class="kpi"><div class="l">A receber no período</div><div class="v" id="rTot">–</div></div>
-    <div class="kpi"><div class="l">Ingressos trocados</div><div class="v" id="rTro">–</div></div>
-    <div class="kpi"><div class="l">Entradas na catraca</div><div class="v" id="rEnt">–</div></div>
+    <div class="kpi"><div class="l">Entradas cobradas</div><div class="v" id="rEnt">–</div></div>
+    <div class="kpi"><div class="l">Cancelados (não cobrados)</div><div class="v" id="rCan">–</div></div>
     <div class="kpi"><div class="l">Parceiros com movimento</div><div class="v" id="rPar">–</div></div>
   </div>
-  <div class="card" style="margin-top:12px"><h3>Por parceiro <span>clique no parceiro para ver os produtos</span></h3>
+  <div class="card" style="margin-top:12px"><h3>Por parceiro <span>adulto = inteira · infantil = meia-entrada · clique no parceiro para recolher</span></h3>
     <div class="tabwrap" style="max-height:none"><table id="rTab"></table></div></div>
   <details class="card" id="rCad" style="margin-top:12px">
     <summary style="cursor:pointer;font-weight:600;color:var(--tx2)">Cadastro de parceiros e valores de repasse</summary>
@@ -175,7 +176,7 @@ tr.det td{font-size:12px;color:var(--tx2);background:#12151c}
   </details>
   <datalist id="dlProd"></datalist>
 </section>
-<p class="nota">Faturamento = vendas registradas no PWI (bilheteria, atrações e fotos). Ingressos vendidos pelo site (Ticketmaster) e por parceiros entram no PWI com valor zero ou simbólico; com "Considerar repasses" ligado, são valorizados pela tabela da aba Repasses.
+<p class="nota">Faturamento = vendas registradas no PWI (bilheteria, atrações e fotos). Ingressos vendidos pelo site (Ticketmaster) e por parceiros entram no PWI com valor zero ou simbólico; com "Considerar repasses" ligado, entram pelas entradas na catraca (ingressos não cancelados) × valor da aba Repasses, na data da entrada.
 Ticket médio total = faturamento ÷ visitantes · ticket médio de ingressos, fotos e atrações = faturamento da categoria ÷ visitantes.</p>
 
 <script>
@@ -501,22 +502,38 @@ async function atualizarRep(){
   }catch(e){if(meu!==REQ)return;av.style.display='block';av.textContent='⚠️ Não foi possível carregar os repasses: '+e.message}
   finally{if(meu===REQ)$('viewRep').classList.remove('carregando')}
 }
+// Infantil = produto com "MEIA" no nome (meia-entrada); demais = adulto
+const tipoIng=p=>/MEIA/.test(p)?'inf':'adu';
+const PNOME={sn:'Senna',tf:'Transformers','':'Outros'};
 function renderRep(prods){
-  const com={};CAD.parceiros.forEach(pc=>com[pc.nome]=pc.comissao);
-  const G={};CAD.parceiros.forEach(pc=>G[pc.nome]={nome:pc.nome,itens:[],sn:0,tf:0,tro:0,ent:0,rec:0});
-  prods.forEach(x=>{const g=G[x.parceiro]||(G[x.parceiro]={nome:x.parceiro,itens:[],sn:0,tf:0,tro:0,ent:0,rec:0});
-    g.itens.push(x);if(x.parque)g[x.parque]+=x.trocados;g.tro+=x.trocados;g.ent+=x.entradas;g.rec+=x.receber});
-  const gs=Object.values(G).sort((a,b)=>b.rec-a.rec||b.ent-a.ent);
-  const T=gs.reduce((a,g)=>({sn:a.sn+g.sn,tf:a.tf+g.tf,tro:a.tro+g.tro,ent:a.ent+g.ent,rec:a.rec+g.rec}),{sn:0,tf:0,tro:0,ent:0,rec:0});
-  $('rTot').textContent=brl2(T.rec);$('rTro').textContent=int(T.tro);$('rEnt').textContent=int(T.ent);
-  $('rPar').textContent=`${gs.filter(g=>g.tro||g.ent).length} de ${gs.length}`;
-  $('cFat').textContent=brl(T.rec);$('cVis').textContent=int(T.ent);
-  $('rTab').innerHTML='<thead><tr><th>Parceiro</th><th class="n">Comissão</th><th class="n">Senna</th><th class="n">Transformers</th><th class="n">Trocados</th><th class="n">Entradas</th><th class="n">A receber</th><th class="n">%</th></tr></thead><tbody>'+
-    gs.map(g=>{const ab=ABERTOS.has(g.nome);
-      return `<tr class="grp" data-g="${esc(g.nome)}"><td>${ab?'▾':'▸'} <b>${esc(g.nome)}</b>${!g.itens.length?' <span class="muted">(sem produtos)</span>':''}</td><td class="n">${pct(com[g.nome])}</td><td class="n">${int(g.sn)}</td><td class="n">${int(g.tf)}</td><td class="n">${int(g.tro)}</td><td class="n">${int(g.ent)}</td><td class="n"><b>${brl2(g.rec)}</b></td><td class="n">${(div(g.rec,T.rec)*100).toFixed(1).replace('.',',')}%</td></tr>`+
-      (ab?g.itens.map(x=>`<tr class="det"><td style="padding-left:22px">${esc(x.p)}</td><td class="n">${brl2(x.v)}</td><td class="n">${x.parque==='sn'?int(x.trocados):''}</td><td class="n">${x.parque==='tf'?int(x.trocados):''}</td><td class="n">${int(x.trocados)}</td><td class="n">${int(x.entradas)}</td><td class="n">${brl2(x.receber)}</td><td></td></tr>`).join(''):'')}).join('')+
-    `<tr class="tot"><td>Total</td><td></td><td class="n">${int(T.sn)}</td><td class="n">${int(T.tf)}</td><td class="n">${int(T.tro)}</td><td class="n">${int(T.ent)}</td><td class="n">${brl2(T.rec)}</td><td class="n">100%</td></tr></tbody>`;
   window._lastRep=prods;
+  const com={};CAD.parceiros.forEach(pc=>com[pc.nome]=pc.comissao);
+  const novo=()=>({adu:0,inf:0,ent:0,can:0,rec:0});
+  const soma=(o,x)=>{o[tipoIng(x.p)]+=x.entradas;o.ent+=x.entradas;o.can+=(x.cancelados||0);o.rec+=x.receber};
+  const G={};CAD.parceiros.forEach(pc=>G[pc.nome]={nome:pc.nome,tot:novo(),pq:{},vazio:!pc.itens.length});
+  prods.forEach(x=>{const g=G[x.parceiro]||(G[x.parceiro]={nome:x.parceiro,tot:novo(),pq:{}});
+    const k=x.parque||'';const q=g.pq[k]||(g.pq[k]={...novo(),vAdu:null,vInf:null});
+    soma(g.tot,x);soma(q,x);q[tipoIng(x.p)==='inf'?'vInf':'vAdu']=x.v;});
+  const gs=Object.values(G).sort((a,b)=>b.tot.rec-a.tot.rec||b.tot.ent-a.tot.ent);
+  const T=novo();gs.forEach(g=>['adu','inf','ent','can','rec'].forEach(c=>T[c]+=g.tot[c]));
+  $('rTot').textContent=brl2(T.rec);$('rEnt').textContent=int(T.ent);$('rCan').textContent=int(T.can);
+  $('rPar').textContent=`${gs.filter(g=>g.tot.ent).length} de ${gs.length}`;
+  $('cFat').textContent=brl(T.rec);$('cVis').textContent=int(T.ent);
+  const vu=v=>v==null?'<span class="muted">—</span>':brl2(v);
+  $('rTab').innerHTML=`<thead><tr><th>Parceiro / parque</th><th class="n">Comissão</th>
+      <th class="n">Adulto</th><th class="n">Valor unit.</th><th class="n">Infantil</th><th class="n">Valor unit.</th>
+      <th class="n">Entradas</th><th class="n">Cancelados</th><th class="n">A receber</th><th class="n">%</th></tr></thead><tbody>`+
+    gs.map(g=>{const ab=!ABERTOS.has(g.nome);
+      const linhas=['sn','tf',''].filter(k=>g.pq[k]).map(k=>{const q=g.pq[k];
+        return `<tr class="det"><td style="padding-left:22px">${PNOME[k]}</td><td></td>
+          <td class="n">${int(q.adu)}</td><td class="n">${vu(q.vAdu)}</td><td class="n">${int(q.inf)}</td><td class="n">${vu(q.vInf)}</td>
+          <td class="n">${int(q.ent)}</td><td class="n">${int(q.can)}</td><td class="n">${brl2(q.rec)}</td><td></td></tr>`}).join('');
+      return `<tr class="grp" data-g="${esc(g.nome)}"><td>${ab?'▾':'▸'} <b>${esc(g.nome)}</b>${g.vazio?' <span class="muted">(sem produtos)</span>':''}</td>
+        <td class="n">${pct(com[g.nome])}</td><td class="n">${int(g.tot.adu)}</td><td></td><td class="n">${int(g.tot.inf)}</td><td></td>
+        <td class="n">${int(g.tot.ent)}</td><td class="n">${int(g.tot.can)}</td><td class="n"><b>${brl2(g.tot.rec)}</b></td>
+        <td class="n">${(div(g.tot.rec,T.rec)*100).toFixed(1).replace('.',',')}%</td></tr>`+(ab?linhas:'')}).join('')+
+    `<tr class="tot"><td>Total</td><td></td><td class="n">${int(T.adu)}</td><td></td><td class="n">${int(T.inf)}</td><td></td>
+      <td class="n">${int(T.ent)}</td><td class="n">${int(T.can)}</td><td class="n">${brl2(T.rec)}</td><td class="n">100%</td></tr></tbody>`;
 }
 $('rTab').addEventListener('click',e=>{const tr=e.target.closest('tr.grp');if(!tr)return;
   const n=tr.dataset.g;ABERTOS.has(n)?ABERTOS.delete(n):ABERTOS.add(n);renderRep(window._lastRep||[])});
