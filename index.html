@@ -94,6 +94,13 @@ tr:last-child td{border-bottom:none}
 #viewRep h2{margin:0 0 4px;font-size:18px}#viewRep p{color:var(--tx2);font-size:13px;line-height:1.5}
 #viewRep input[type=number],#viewRep input[type=password]{background:#11141b;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:7px 9px;font-size:13px;width:130px;text-align:right}
 #viewRep input[type=password]{text-align:left;width:220px}
+.cred{padding:10px 0;border-bottom:1px solid var(--line)}.cred:last-child{border-bottom:none}
+.cred .t{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px}
+.cred .t b{font-size:14px;color:var(--tx)}.cred .barra{height:10px;background:#232836;border-radius:6px;overflow:hidden;margin:8px 0 6px}
+.cred .barra i{display:block;height:100%;border-radius:6px;background:var(--up)}
+.cred .barra i.alerta{background:#ffcf6b}.cred .barra i.fim{background:var(--down)}
+.cred .s{font-size:12px;color:var(--tx2)}
+.parc select,.parc input[type=date]{background:#11141b;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:6px 8px;font-size:13px}
 .parc{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
 .parc .cab{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
 #viewRep .parc input[type=text]{background:#11141b;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:7px 9px;font-size:13px}
@@ -161,6 +168,8 @@ tr.det td{font-size:12px;color:var(--tx2);background:#12151c}
     <div class="kpi"><div class="l">Cancelados (não cobrados)</div><div class="v" id="rCan">–</div></div>
     <div class="kpi"><div class="l">Parceiros com movimento</div><div class="v" id="rPar">–</div></div>
   </div>
+  <div class="card" style="margin-top:12px" id="rCredCard"><h3>Créditos dos parceiros <span>saldo acumulado desde o início de cada crédito · não depende dos filtros de data</span></h3>
+    <div id="rCred" class="muted">Carregando…</div></div>
   <div class="card" style="margin-top:12px"><h3>Por parceiro <span>adulto = inteira · infantil = meia-entrada · clique no parceiro para recolher</span></h3>
     <div class="tabwrap" style="max-height:none"><table id="rTab"></table></div></div>
   <details class="card" id="rCad" style="margin-top:12px">
@@ -446,7 +455,7 @@ const pct=v=>v==null?'—':String(v).replace('.',',')+'%';
 async function carregarCad(){
   const r=await fetch(`${API_URL}/bi/repasses`,{cache:'no-store'});const j=await r.json();
   if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
-  CAD={parceiros:(j.parceiros||[]).map(pc=>({...pc,ignorar:[...(pc.ignorar||[])],itens:pc.itens.map(x=>({...x}))}))};PRODS=(j.produtos||[]).map(nz);
+  CAD={parceiros:(j.parceiros||[]).map(pc=>({...pc,ignorar:[...(pc.ignorar||[])],creditos:(pc.creditos||[]).map(c=>({...c})),itens:pc.itens.map(x=>({...x}))}))};PRODS=(j.produtos||[]).map(nz);
   (j.automaticos||[]).forEach(a=>{const pc=CAD.parceiros.find(x=>x.nome===a.parceiro);if(pc)pc.itens.push({p:a.p,v:a.v,auto:true})});
   const nAuto=(j.automaticos||[]).length;
   $('dlProd').innerHTML=PRODS.map(p=>`<option value="${esc(p)}">`).join('');
@@ -467,24 +476,39 @@ function desenharCad(){
         ${x.p&&PRODS.length&&!PRODS.includes(nz(x.p))?'<span class="aviso-p">⚠ produto não encontrado no PWI: confira o nome</span>':''}</td>
       <td class="n"><input type="number" min="0" step="0.01" data-i="${i}" data-k="${k}" data-c="v" value="${x.v??''}"></td>
       <td class="n"><button class="x" data-del-it="${i}:${k}" title="Remover produto">✕</button></td></tr>`).join('')}
-    <tr><td colspan="3"><button class="btn sec" data-add-it="${i}" style="padding:5px 10px;font-size:12px">+ Produto</button></td></tr></table>
+    <tr><td colspan="3"><button class="btn sec" data-add-it="${i}" style="padding:5px 10px;font-size:12px">+ Produto</button>
+      <span class="muted" style="font-size:11.5px;margin-left:8px">valor em branco = só controle de entradas (não soma no faturamento)</span></td></tr></table>
+    <div style="margin-top:10px;font-size:12px;color:var(--tx2);font-weight:600">Créditos (contagem regressiva)</div>
+    <table>${(pc.creditos||[]).map((c,k)=>`<tr>
+      <td><select data-i="${i}" data-ck="${k}" data-c="parque"><option value="">Todos os parques</option><option value="sn" ${c.parque==='sn'?'selected':''}>Senna</option><option value="tf" ${c.parque==='tf'?'selected':''}>Transformers</option></select></td>
+      <td><select data-i="${i}" data-ck="${k}" data-c="tipo"><option value="valor" ${c.tipo!=='qtd'?'selected':''}>Valor (R$)</option><option value="qtd" ${c.tipo==='qtd'?'selected':''}>Ingressos</option></select></td>
+      <td><input type="number" min="0" step="0.01" data-i="${i}" data-ck="${k}" data-c="total" value="${c.total??''}" placeholder="Total"></td>
+      <td><span class="muted" style="font-size:12px">desde</span> <input type="date" data-i="${i}" data-ck="${k}" data-c="desde" value="${c.desde||''}"></td>
+      <td class="n"><button class="x" data-del-cr="${i}:${k}" title="Remover crédito">✕</button></td></tr>`).join('')}
+      <tr><td colspan="5"><button class="btn sec" data-add-cr="${i}" style="padding:5px 10px;font-size:12px">+ Crédito</button></td></tr></table>
   </div>`).join('')||'<p class="muted">Nenhum parceiro cadastrado.</p>';
 }
 $('rCadBody').addEventListener('input',e=>{const t=e.target,i=+t.dataset.i,c=t.dataset.c;if(!c)return;
+  if(t.dataset.ck!=null){const cr=CAD.parceiros[i].creditos[+t.dataset.ck];cr[c]=c==='total'?(t.value===''?null:+t.value):t.value;return}
   if(t.dataset.k!=null){const it=CAD.parceiros[i].itens[+t.dataset.k];it[c]=c==='v'?(t.value===''?null:+t.value):nz(t.value)}
   else CAD.parceiros[i][c]=c==='comissao'?(t.value===''?null:+t.value):t.value;});
-$('rCadBody').addEventListener('change',e=>{if(e.target.dataset.c==='p')desenharCad()});
+$('rCadBody').addEventListener('change',e=>{const t=e.target;
+  if(t.dataset.ck!=null&&t.tagName==='SELECT'){CAD.parceiros[+t.dataset.i].creditos[+t.dataset.ck][t.dataset.c]=t.value;return}
+  if(t.dataset.c==='p')desenharCad()});
 $('rCadBody').addEventListener('click',e=>{const t=e.target;
   if(t.dataset.delPar!=null){if(confirmarExclusao(CAD.parceiros[+t.dataset.delPar].nome)){CAD.parceiros.splice(+t.dataset.delPar,1);desenharCad()}}
   else if(t.dataset.delIt){const[i,k]=t.dataset.delIt.split(':').map(Number);const pc=CAD.parceiros[i],it=pc.itens[k];
     if(it.auto&&it.p)pc.ignorar=[...new Set([...(pc.ignorar||[]),nz(it.p)])];   // não volta a ser incluído sozinho
     pc.itens.splice(k,1);desenharCad()}
-  else if(t.dataset.addIt!=null){CAD.parceiros[+t.dataset.addIt].itens.push({p:'',v:null});desenharCad()}});
+  else if(t.dataset.addIt!=null){CAD.parceiros[+t.dataset.addIt].itens.push({p:'',v:null});desenharCad()}
+  else if(t.dataset.addCr!=null){const pc=CAD.parceiros[+t.dataset.addCr];(pc.creditos=pc.creditos||[]).push({parque:'',tipo:'valor',total:null,desde:new Date().toISOString().slice(0,10)});desenharCad()}
+  else if(t.dataset.delCr){const[i,k]=t.dataset.delCr.split(':').map(Number);CAD.parceiros[i].creditos.splice(k,1);desenharCad()}});
 function confirmarExclusao(n){return window.confirm(`Excluir o parceiro "${n}" do cadastro? (só vale depois de Salvar)`)}
-$('rAddPar').onclick=()=>{CAD.parceiros.push({nome:'',comissao:null,itens:[{p:'',v:null}]});desenharCad()};
+$('rAddPar').onclick=()=>{CAD.parceiros.push({nome:'',comissao:null,itens:[{p:'',v:null}],creditos:[],ignorar:[]});desenharCad()};
 $('repSalvar').onclick=async()=>{
   const body={parceiros:CAD.parceiros.map(pc=>({nome:pc.nome,comissao:pc.comissao,ignorar:pc.ignorar||[],
-    itens:pc.itens.filter(x=>x.p&&x.v>0).map(x=>({p:x.p,v:x.v}))}))};
+    creditos:(pc.creditos||[]).filter(c=>c.total>0),
+    itens:pc.itens.filter(x=>x.p).map(x=>({p:x.p,v:x.v>0?x.v:null}))}))};
   lss('bip_key',$('repKey').value);$('repMsg').className='';$('repMsg').textContent='Salvando…';
   try{
     const r=await fetch(`${API_URL}/bi/repasses`,{method:'PUT',headers:{'content-type':'application/json','x-admin-key':$('repKey').value},body:JSON.stringify(body)});
@@ -500,11 +524,12 @@ async function atualizarRep(){
   try{
     if(!CAD.parceiros.length)await carregarCad();
     const p=new URLSearchParams({anos:[...SEL.ano].join(','),meses:[...SEL.mes].join(','),dias:[...SEL.dia].join(',')});
-    const r=await fetch(`${API_URL}/bi/repasses/movimento?${p}`,{cache:'no-store'});
+    const [r,rc]=await Promise.all([fetch(`${API_URL}/bi/repasses/movimento?${p}`,{cache:'no-store'}),fetch(`${API_URL}/bi/repasses/creditos`,{cache:'no-store'})]);
     const j=await r.json().catch(()=>({erro:'Resposta inválida da API'}));
     if(!r.ok||j.erro)throw new Error(j.erro||('HTTP '+r.status));
+    const jc=await rc.json().catch(()=>({creditos:[]}));
     if(meu!==REQ)return;
-    renderRep(j.produtos||[]);av.style.display='none';
+    renderRep(j.produtos||[]);renderCred(rc.ok?(jc.creditos||[]):null);av.style.display='none';
     $('cUpd').textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   }catch(e){if(meu!==REQ)return;av.style.display='block';av.textContent='⚠️ Não foi possível carregar os repasses: '+e.message}
   finally{if(meu===REQ)$('viewRep').classList.remove('carregando')}
@@ -512,6 +537,17 @@ async function atualizarRep(){
 // Infantil = produto com "MEIA" no nome (meia-entrada); demais = adulto
 const tipoIng=p=>/MEIA/.test(p)?'inf':'adu';
 const PNOME={sn:'Senna',tf:'Transformers','':'Outros'};
+function renderCred(lista){
+  if(lista===null){$('rCred').innerHTML='<span class="er">Não foi possível carregar os créditos.</span>';return}
+  $('rCredCard').style.display=lista.length?'':'none';
+  const fmtQ=(c,v)=>c.tipo==='qtd'?`${int(v)} ingresso${v===1?'':'s'}`:brl2(v);
+  $('rCred').innerHTML=lista.map(c=>{const cls=c.pct>=100?'fim':c.pct>=80?'alerta':'';
+    return `<div class="cred"><div class="t"><b>${esc(c.parceiro)} · ${PNOME[c.parque||'']==='Outros'?'Todos os parques':PNOME[c.parque]}</b>
+      <span>Restam <b>${fmtQ(c,c.restante)}</b> de ${fmtQ(c,c.total)}</span></div>
+      <div class="barra"><i class="${cls}" style="width:${Math.max(c.pct,1)}%"></i></div>
+      <div class="s">Usado: ${fmtQ(c,c.usado)} (${c.pct.toFixed(1).replace('.',',')}%) · ${int(c.qtd)} entradas desde ${c.desde.split('-').reverse().join('/')}
+      ${c.tipo==='valor'&&c.semValor?` · <span class="er">${int(c.semValor)} entradas sem valor de repasse cadastrado</span>`:''}</div></div>`}).join('');
+}
 function renderRep(prods){
   window._lastRep=prods;
   const com={};CAD.parceiros.forEach(pc=>com[pc.nome]=pc.comissao);
